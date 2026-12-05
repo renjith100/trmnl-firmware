@@ -20,8 +20,10 @@
 #include <touchbar_actions.h>
 #endif
 
-// Plays the sound the server sent with this screen, if any (after drawing, before sleep)
-static void playSoundIfAsked() {
+// Plays the sound the server sent with this screen, if any (after drawing, before sleep).
+// Only when the screen was shown (or was already showing): never over an error screen.
+static void playSoundIfAsked(https_request_err_e request_result) {
+  if (request_result != HTTPS_SUCCESS && request_result != HTTPS_NO_ERR) return;
   const ApiDisplayResponse &response = apiDisplayResult.response;
   if (!apiDisplayResult.received || response.sound_count == 0) return;
   Log_info("Playing a sound of %u notes", (unsigned)response.sound_count);
@@ -31,7 +33,7 @@ static void playSoundIfAsked() {
 // Fetches the screen from /api/display, shows it (or the error), then handles what the response asks for
 static void showScreen(bool should_show_error_now) {
   https_request_err_e request_result = downloadAndShow(battery_voltage);
-  playSoundIfAsked();
+  playSoundIfAsked(request_result);
   Log.info("%s [%d]: request result - %s\r\n", __FILE__, __LINE__, https_request_err_str(request_result));
   showImageTooBigIfNeeded(request_result);
   applyRetryPolicy(request_result, should_show_error_now); // may sleep

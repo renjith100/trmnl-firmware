@@ -67,7 +67,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
     uint32_t ms = note["ms"] | 0u;
     if (ms == 0) continue;
     response.sound[response.sound_count++] = ApiSoundNote{
-        .hz = (uint16_t)(hz > API_SOUND_MAX_HZ ? 0 : hz), // out of range: play as a pause
+        .hz = (uint16_t)(hz > API_SOUND_MAX_HZ ? 0 : hz), // too high: play as a pause
         .ms = (uint16_t)(ms > API_SOUND_MAX_NOTE_MS ? API_SOUND_MAX_NOTE_MS : ms)};
   }
   return response;

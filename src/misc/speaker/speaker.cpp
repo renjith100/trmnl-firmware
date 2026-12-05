@@ -32,6 +32,11 @@ constexpr uint32_t SAMPLE_RATE = 16000;
 constexpr i2s_port_t PORT = I2S_NUM_0;
 constexpr float AMPLITUDE = 0.5f; // of full scale
 constexpr uint32_t FADE_MS = 5;   // soft start/stop, avoids clicks
+constexpr int DMA_BUF_COUNT = 4;
+constexpr int DMA_BUF_LEN = 256; // frames per buffer
+// Silence written after the last note pushes it all the way through the DMA queue
+// before the amplifier goes off (4 x 256 frames at 16 kHz = 64 ms), plus a margin.
+constexpr uint32_t FLUSH_MS = DMA_BUF_COUNT * DMA_BUF_LEN * 1000 / SAMPLE_RATE + 16;
 
 bool writeReg(uint8_t addr, uint8_t reg, uint8_t value) {
   Wire.beginTransmission(addr);
@@ -50,18 +55,30 @@ int readReg(uint8_t addr, uint8_t reg) {
 
 // The sound chip is powered from the AXP2101's ALDO lines. FolloUp switched on
 // ALDO1..3 at 3.3 V; switch on any that are off, leave the rest alone.
-void powerOnAudioRails() {
+// Returns the bits it switched on, so powerOffAudioRails() can undo exactly those.
+uint8_t powerOnAudioRails() {
   int ldoOn = readReg(PMIC_ADDR, 0x90); // LDO on/off control
   Log_info("speaker: AXP2101 LDO control 0x90 = 0x%02x", ldoOn);
-  if (ldoOn < 0) return;
+  if (ldoOn < 0) return 0;
   const uint8_t aldo1to3 = 0x07;
-  if ((ldoOn & aldo1to3) == aldo1to3) return;
+  const uint8_t missing = aldo1to3 & ~ldoOn;
+  if (!missing) return 0;
   for (uint8_t reg = 0x92; reg <= 0x94; reg++) { // ALDO1..3 voltage
-    if (!(ldoOn & (1 << (reg - 0x92)))) writeReg(PMIC_ADDR, reg, 0x1C); // 3.3 V
+    if (missing & (1 << (reg - 0x92))) writeReg(PMIC_ADDR, reg, 0x1C); // 3.3 V
   }
   writeReg(PMIC_ADDR, 0x90, ldoOn | aldo1to3);
   delay(10);
-  Log_info("speaker: switched on ALDO1..3, 0x90 now 0x%02x", readReg(PMIC_ADDR, 0x90));
+  Log_info("speaker: switched on ALDO bits 0x%02x", missing);
+  return missing;
+}
+
+// Switches off the ALDO lines powerOnAudioRails() switched on; leaves the others.
+void powerOffAudioRails(uint8_t switchedOn) {
+  if (!switchedOn) return;
+  int ldoOn = readReg(PMIC_ADDR, 0x90);
+  if (ldoOn < 0) return;
+  writeReg(PMIC_ADDR, 0x90, ldoOn & ~switchedOn);
+  Log_info("speaker: switched off ALDO bits 0x%02x again", switchedOn);
 }
 
 // ES8311 as I2S slave, MCLK = 256 x 16 kHz from the ESP32, 16-bit I2S,
@@ -115,8 +132,8 @@ bool i2sStart() {
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
   cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-  cfg.dma_buf_count = 4;
-  cfg.dma_buf_len = 256;
+  cfg.dma_buf_count = DMA_BUF_COUNT;
+  cfg.dma_buf_len = DMA_BUF_LEN;
   cfg.tx_desc_auto_clear = true;
   cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
   if (i2s_driver_install(PORT, &cfg, 0, nullptr) != ESP_OK) {
@@ -169,10 +186,14 @@ void speaker_play(const SpeakerNote *notes, size_t count) {
   if (count > SPEAKER_MAX_NOTES) count = SPEAKER_MAX_NOTES;
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  powerOnAudioRails();
-  if (!i2sStart()) return; // MCLK must run before the codec is set up
+  const uint8_t railsSwitchedOn = powerOnAudioRails();
+  if (!i2sStart()) { // MCLK must run before the codec is set up
+    powerOffAudioRails(railsSwitchedOn);
+    return;
+  }
   if (!codecStart()) {
     i2s_driver_uninstall(PORT);
+    powerOffAudioRails(railsSwitchedOn);
     return;
   }
 
@@ -187,11 +208,12 @@ void speaker_play(const SpeakerNote *notes, size_t count) {
     writeNote(notes[i].hz, ms);
     played += ms;
   }
-  writeNote(0, 30); // flush the last samples out of the DMA buffers
+  writeNote(0, FLUSH_MS); // flush the last samples out of the DMA buffers
 
   digitalWrite(PIN_PA, LOW);
   codecStop();
   i2s_driver_uninstall(PORT);
+  powerOffAudioRails(railsSwitchedOn);
   Log_info("speaker: played %u notes, %u ms", (unsigned)count, (unsigned)played);
 }
 

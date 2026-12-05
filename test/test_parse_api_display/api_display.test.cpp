@@ -119,6 +119,13 @@ void test_parseResponse_apiDisplay_limits_sound(void) {
   TEST_ASSERT_EQUAL_UINT16(1, r.sound[1].hz);                     // the 0 ms note was skipped
 }
 
+void test_parseResponse_apiDisplay_sound_pitch_limit(void) {
+  String input = "{\"sound\":[{\"hz\":4000,\"ms\":100},{\"hz\":4001,\"ms\":100}]}";
+  ApiDisplayResponse r = parseResponse_apiDisplay(input);
+  TEST_ASSERT_EQUAL_UINT16(4000, r.sound[0].hz); // the highest pitch is kept
+  TEST_ASSERT_EQUAL_UINT16(0, r.sound[1].hz);    // above it: a pause
+}
+
 void process() {
   UNITY_BEGIN();
   RUN_TEST(test_parseResponse_apiDisplay_success);
@@ -130,6 +137,7 @@ void process() {
   RUN_TEST(test_parseResponse_apiDisplay_no_sound_by_default);
   RUN_TEST(test_parseResponse_apiDisplay_reads_sound_notes);
   RUN_TEST(test_parseResponse_apiDisplay_limits_sound);
+  RUN_TEST(test_parseResponse_apiDisplay_sound_pitch_limit);
   UNITY_END();
 }
 

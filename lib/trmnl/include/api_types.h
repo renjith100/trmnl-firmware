@@ -25,7 +25,7 @@ struct ApiSoundNote {
   uint16_t ms;
 };
 constexpr size_t API_SOUND_MAX_NOTES = 8;
-constexpr uint16_t API_SOUND_MAX_HZ = 8000; // half the speaker's 16 kHz sample rate
+constexpr uint16_t API_SOUND_MAX_HZ = 4000; // well below half the speaker's 16 kHz sample rate
 constexpr uint16_t API_SOUND_MAX_NOTE_MS = 2000;
 
 enum class ApiDisplayOutcome {
