@@ -18,6 +18,16 @@ struct ApiSetupResponse {
   String message;
 };
 
+// A note of a sound the server asks the device to play after drawing:
+// a pitch for a length of time. hz = 0 is a pause.
+struct ApiSoundNote {
+  uint16_t hz;
+  uint16_t ms;
+};
+constexpr size_t API_SOUND_MAX_NOTES = 8;
+constexpr uint16_t API_SOUND_MAX_HZ = 8000; // half the speaker's 16 kHz sample rate
+constexpr uint16_t API_SOUND_MAX_NOTE_MS = 2000;
+
 enum class ApiDisplayOutcome {
   Ok,
   DeserializationError,
@@ -41,6 +51,9 @@ struct ApiDisplayResponse {
   String action;
   String verbose_logging;
   uint32_t power_good_timeout; // milliseconds FastEPD waits for panel power good; 0 = firmware default (60 s)
+  // Optional "sound": [{"hz": 1047, "ms": 120}, ...]; at most API_SOUND_MAX_NOTES, the rest is ignored
+  uint8_t sound_count;
+  ApiSoundNote sound[API_SOUND_MAX_NOTES];
 };
 
 struct ApiDisplayInputs {
