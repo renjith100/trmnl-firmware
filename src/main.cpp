@@ -5,6 +5,11 @@
 #include "power.h"
 #include "qa.h"
 
+#ifdef SPEAKER_TEST_ON_BOOT
+#include "esp_sleep.h"
+#include <misc/speaker.h>
+#endif
+
 #ifdef BOARD_TRMNL_X
 #include "display.h"
 #include "esp_sleep.h"
@@ -81,6 +86,13 @@ void setup() {
     startQA();
   }
   esp_ota_mark_app_valid_cancel_rollback();
+#ifdef SPEAKER_TEST_ON_BOOT
+  // Test build: chime once after power-on or reset, not on the timed wakes.
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) {
+    const SpeakerNote chime[] = {{1047, 120}, {0, 60}, {1568, 160}};
+    speaker_play(chime, sizeof(chime) / sizeof(chime[0]));
+  }
+#endif
   bl_init();
 }
 #endif // !BOARD_TRMNL_X
