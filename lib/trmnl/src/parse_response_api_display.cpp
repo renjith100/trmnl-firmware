@@ -40,7 +40,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
     u32TP = 2;
 //     else if (tp == "c") u32TP = 3;
 
-  return ApiDisplayResponse{
+  ApiDisplayResponse response{
       .outcome = ApiDisplayOutcome::Ok,
       .error_detail = "",
       .status = doc["status"],
@@ -59,4 +59,16 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .action = doc["action"] | "",
       .verbose_logging = doc["verbose_logging"] | "",
       .power_good_timeout = doc["power_good_timeout"] | 0u};
+
+  JsonArrayConst sound = doc["sound"].as<JsonArrayConst>();
+  for (JsonVariantConst note : sound) {
+    if (response.sound_count >= API_SOUND_MAX_NOTES) break;
+    uint32_t hz = note["hz"] | 0u;
+    uint32_t ms = note["ms"] | 0u;
+    if (ms == 0) continue;
+    response.sound[response.sound_count++] = ApiSoundNote{
+        .hz = (uint16_t)(hz > API_SOUND_MAX_HZ ? 0 : hz), // too high: play as a pause
+        .ms = (uint16_t)(ms > API_SOUND_MAX_NOTE_MS ? API_SOUND_MAX_NOTE_MS : ms)};
+  }
+  return response;
 }
